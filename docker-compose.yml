@@ -1,0 +1,30 @@
+# docker-compose.yml — SENTRY / IDS
+#
+# Live capture requires:
+#   network_mode: host  -> the sniffer sees the host's real traffic (Linux)
+#   cap_add NET_RAW      -> permission to open raw sockets
+#
+# NOTE (macOS/Windows): Docker Desktop runs Linux in a hidden VM, so
+# "host networking" is the VM's network, not your machine's. The app + UI
+# run fine, but live capture of your host's traffic only works on a real
+# Linux host. See DOCKER.md.
+
+services:
+  sentry-ids:
+    build: .
+    container_name: sentry-ids
+    network_mode: host          # required for the sniffer to see host traffic
+    cap_add:
+      - NET_RAW                 # raw socket capture
+      - NET_ADMIN               # interface access
+    environment:
+      IDS_INTERFACE: eth0       # set to your host interface (run: ip link)
+      DASHBOARD_USER: admin
+      DASHBOARD_PASSWORD: change-me   # CHANGE THIS
+      IDS_TRUSTED_IPS: ""       # e.g. "192.168.1.1,8.8.8.8"
+      DB_PATH: /app/data/alerts.db
+      FLASK_HOST: 0.0.0.0
+      FLASK_PORT: "5000"
+    volumes:
+      - ./data:/app/data        # persist alerts.db on the host
+    restart: unless-stopped

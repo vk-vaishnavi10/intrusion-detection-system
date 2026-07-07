@@ -1,66 +1,62 @@
 # config.py — central settings for SENTRY / IDS
-# Everything tunable lives here so the detectors, the API, and the dashboard
-# all read from one source of truth.
+# Operational values (interface, DB path, auth, bind address) read from the
+# environment so the container can be configured without editing code.
+# Detection thresholds stay here as the tunable single source of truth.
+
+import os
+
+
+def _env_set(name):
+    """Parse a comma-separated env var into a set of trimmed values."""
+    raw = os.getenv(name, "")
+    return {x.strip() for x in raw.split(",") if x.strip()}
+
 
 # --- Capture ---
-# Interface to sniff on. "lo0" = loopback (best for the attack_test harness);
-# "en0" = live Wi-Fi traffic. Find yours with: ifconfig
-INTERFACE = "lo0"
+# In Docker on Linux with host networking, set IDS_INTERFACE to your host
+# interface (find it with: ip link) — e.g. eth0, ens33, wlan0.
+# Locally on macOS: "lo0" for the test harness, "en0" for live Wi-Fi.
+INTERFACE = os.getenv("IDS_INTERFACE", "lo0")
 
-# --- Database ---
-DB_PATH = "alerts.db"
+# --- Database (mounted volume in Docker) ---
+DB_PATH = os.getenv("DB_PATH", "alerts.db")
 
 # ---------------------------------------------------------------------------
-# TRUSTED SOURCES (allowlist)
-# Traffic from these IPs is skipped entirely — it never reaches the detectors.
-# This is what stops normal infrastructure (your gateway, DNS, update servers)
-# from tripping the spike detector. Add your router / DNS here on a real LAN.
+# TRUSTED SOURCES (allowlist) — skipped before reaching any detector.
+# Set IDS_TRUSTED_IPS="192.168.1.1,8.8.8.8" to add gateway/DNS on a real LAN.
 # ---------------------------------------------------------------------------
-TRUSTED_IPS = {
-    # "192.168.1.1",   # example: your gateway
-    # "8.8.8.8",       # example: DNS
-}
+TRUSTED_IPS = _env_set("IDS_TRUSTED_IPS")
 
 # ---------------------------------------------------------------------------
 # DETECTION THRESHOLDS
 # ---------------------------------------------------------------------------
-
-# Port scan — same source hits many DISTINCT ports fast (loud reconnaissance)
 PORTSCAN_PORT_THRESHOLD = 15
-PORTSCAN_WINDOW = 10          # seconds
+PORTSCAN_WINDOW = 10
 
-# Slow / stealth scan — a scan spread out to stay under the fast window.
-# Wider window, so "low and slow" recon (nmap -T1) can't sail through unseen.
 SLOWSCAN_PORT_THRESHOLD = 15
-SLOWSCAN_WINDOW = 90          # seconds
+SLOWSCAN_WINDOW = 90
 
-# Brute force — repeated NEW connection attempts (SYN) to a login service
 BRUTEFORCE_ATTEMPT_THRESHOLD = 10
 BRUTEFORCE_WINDOW = 30
-BRUTEFORCE_PORTS = {22, 21, 3389, 23}   # SSH, FTP, RDP, Telnet
+BRUTEFORCE_PORTS = {22, 21, 3389, 23}
 
-# Traffic spike — abnormal packet rate from one source (flood / exfil / DoS)
 SPIKE_PACKET_THRESHOLD = 200
 SPIKE_WINDOW = 5
 
 # ---------------------------------------------------------------------------
 # ALERTING BEHAVIOUR
 # ---------------------------------------------------------------------------
-ALERT_COOLDOWN = 30           # seconds between repeat alerts for same (type, ip)
-
-# State hygiene: any source IP idle for longer than this is dropped from the
-# in-memory tracking dicts. Prevents unbounded memory growth on a live network.
+ALERT_COOLDOWN = 30
 IDLE_EVICTION_SECONDS = 300
-EVICTION_SWEEP_INTERVAL = 60  # how often the cleanup thread runs
+EVICTION_SWEEP_INTERVAL = 60
 
 # ---------------------------------------------------------------------------
-# DASHBOARD AUTH (HTTP Basic)
-# A security tool shouldn't be the weak link — the dashboard requires a login.
-# CHANGE THESE before using anywhere real.
+# DASHBOARD AUTH (HTTP Basic) — override in production via env.
 # ---------------------------------------------------------------------------
-DASHBOARD_USER = "admin"
-DASHBOARD_PASSWORD = "sentry"
+DASHBOARD_USER = os.getenv("DASHBOARD_USER", "admin")
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "sentry")
 
 # --- Flask ---
-FLASK_HOST = "127.0.0.1"
-FLASK_PORT = 5000
+# Bind to 0.0.0.0 inside a container so the dashboard is reachable.
+FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
+FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))

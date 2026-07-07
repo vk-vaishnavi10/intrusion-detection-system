@@ -1,0 +1,16 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime data — never commit the alert database
+alerts.db
+data/
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/

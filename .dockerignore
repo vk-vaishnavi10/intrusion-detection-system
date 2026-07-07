@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+alerts.db
+data/
+.git/
+.gitignore
+.DS_Store
+docs/
+README.md
+DOCKER.md
