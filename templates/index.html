@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SENTRY / IDS — Intrusion Detection</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+
+    <!-- ===================== TOP BAR ===================== -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2l8.5 4.9v9.8L12 22l-8.5-5.1V6.9z"/>
+                    <circle cx="12" cy="12" r="2.6"/>
+                </svg>
+            </span>
+            <div class="brand-text">
+                <h1>SENTRY<span class="slash">/IDS</span></h1>
+                <p class="brand-tag">Real-time network intrusion detection</p>
+            </div>
+        </div>
+
+        <div class="capture" id="capture">
+            <div class="signal" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="capture-text">
+                <span class="capture-state" id="capture-state">Capturing</span>
+                <span class="capture-meta" id="capture-meta">last update —</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================== READOUT CARDS (clickable) ===================== -->
+    <section class="readouts">
+        <article class="readout" data-kind="scan">
+            <div class="readout-body">
+                <span class="readout-value" id="count-portscan">0</span>
+                <span class="readout-label">Port scans</span>
+            </div>
+            <span class="readout-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>
+                </svg>
+            </span>
+        </article>
+
+        <article class="readout" data-kind="brute">
+            <div class="readout-body">
+                <span class="readout-value" id="count-bruteforce">0</span>
+                <span class="readout-label">Brute force</span>
+            </div>
+            <span class="readout-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l2 2M14 9l2 2"/>
+                </svg>
+            </span>
+        </article>
+
+        <article class="readout" data-kind="spike">
+            <div class="readout-body">
+                <span class="readout-value" id="count-spike">0</span>
+                <span class="readout-label">Traffic spikes</span>
+            </div>
+            <span class="readout-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12h4l3-8 4 16 3-8h4"/>
+                </svg>
+            </span>
+        </article>
+
+        <article class="readout" data-kind="total">
+            <div class="readout-body">
+                <span class="readout-value" id="count-total">0</span>
+                <span class="readout-label">Total alerts</span>
+            </div>
+            <span class="readout-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2l8 3v6c0 5-3.5 8-8 11-4.5-3-8-6-8-11V5z"/>
+                </svg>
+            </span>
+        </article>
+    </section>
+
+    <!-- ===================== THREAT LOG ===================== -->
+    <section class="log">
+        <div class="log-head">
+            <div style="display:flex; align-items:center;">
+                <h2>Threat log</h2>
+                <span class="log-filter" id="log-filter">
+                    <span id="log-filter-label"></span><span class="x">✕</span>
+                </span>
+            </div>
+            <span class="log-count" id="log-count">0 events</span>
+        </div>
+
+        <div class="log-table">
+            <div class="log-row log-row--head" role="row">
+                <span>Time</span>
+                <span>Severity</span>
+                <span>Vector</span>
+                <span>Source</span>
+                <span>Detail</span>
+            </div>
+            <div class="log-body" id="log-body">
+                <div class="log-empty">
+                    <strong>No threats detected.</strong> Capture is active — run a scan to see alerts appear here.
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- ===================== EXPLAINER DRAWER ===================== -->
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" data-kind="" aria-hidden="true">
+    <div class="drawer-head">
+        <span class="drawer-icon" id="drawer-icon" aria-hidden="true"></span>
+        <div class="drawer-heading">
+            <span class="drawer-title" id="drawer-title"></span>
+            <span class="drawer-count" id="drawer-count"></span>
+        </div>
+        <button class="drawer-close" id="drawer-close" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body">
+        <section>
+            <h4>What it is</h4>
+            <p id="d-what"></p>
+        </section>
+        <section>
+            <h4>How SENTRY detects it</h4>
+            <p id="d-how"></p>
+        </section>
+        <section class="only-threat">
+            <h4>Trigger rule</h4>
+            <div class="drawer-rule">
+                <span class="rule-label">Live from config.py</span>
+                <code id="d-rule"></code>
+            </div>
+        </section>
+        <section class="only-threat">
+            <h4>MITRE ATT&CK</h4>
+            <div class="drawer-mitre">
+                <span class="mid" id="d-mid"></span>
+                <span class="mname" id="d-mname"></span>
+            </div>
+        </section>
+        <section class="only-threat">
+            <h4>Why you're seeing these</h4>
+            <p id="d-why"></p>
+        </section>
+    </div>
+</aside>
+
+<script>
+    // ---- Category mapping. Both scan variants share the "scan" kind so they
+    //      filter together and share the cyan colour; labels differ in the log.
+    const KIND = {
+        PORT_SCAN:      { kind: "scan",  label: "Port scan" },
+        SLOW_PORT_SCAN: { kind: "scan",  label: "Slow scan" },
+        BRUTE_FORCE:    { kind: "brute", label: "Brute force" },
+        TRAFFIC_SPIKE:  { kind: "spike", label: "Traffic spike" }
+    };
+    const meta = t => KIND[t] || { kind: "neutral", label: t };
+    const esc = s => String(s).replace(/[&<>"']/g,
+        c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    const SEV_SHORT = { low: "LOW", medium: "MED", high: "HIGH", critical: "CRIT" };
+
+    const ICONS = {
+        scan:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
+        brute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l2 2M14 9l2 2"/></svg>',
+        spike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
+        total: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.5 8-8 11-4.5-3-8-6-8-11V5z"/></svg>'
+    };
+
+    // Explainer content. `rule` is a function of the live config so the panel
+    // can never drift from the actual thresholds in config.py.
+    const EXPLAIN = {
+        scan: {
+            title: "Port scan",
+            mitre: ["T1046", "Network Service Discovery"],
+            what: "A port scan is <strong>reconnaissance</strong>. An attacker probes many ports on a host to find which services are listening — the map they use to plan a real attack. Tools like nmap send a TCP SYN to each port and watch what replies.",
+            how: "SENTRY tracks the <strong>set of distinct destination ports</strong> each source touches. It runs two windows: a <strong>fast</strong> one that catches loud scans, and a <strong>wide</strong> one that catches low-and-slow scans spread out to dodge the fast window.",
+            rule: c => `Loud:  > ${c.portscan.ports} ports in ${c.portscan.window}s\nSlow:  > ${c.slowscan.ports} ports in ${c.slowscan.window}s`,
+            why: "These fired because your harness (or nmap) swept a range of ports on 127.0.0.1. The slow-scan variant fires when ports are probed gradually enough to stay under the fast threshold."
+        },
+        brute: {
+            title: "Brute force",
+            mitre: ["T1110", "Brute Force"],
+            what: "A brute-force attack <strong>hammers a login service</strong> — SSH, FTP, RDP, Telnet — with attempt after attempt, trying to guess valid credentials. The tell is a burst of new connection attempts to one service port.",
+            how: "SENTRY counts <strong>fresh TCP SYN packets</strong> (connections only just opening) to a watched port from one source. Established traffic is ignored — only new attempts count, which is exactly what a password-guessing loop produces.",
+            rule: c => `> ${c.bruteforce.attempts} SYN attempts to a watched port\n(${c.bruteforce.ports.join(" / ")}) within ${c.bruteforce.window}s`,
+            why: "This fired because the harness sent 20 SYN packets to port 22 (SSH) in quick succession, past the attempt threshold."
+        },
+        spike: {
+            title: "Traffic spike",
+            mitre: ["T1498", "Network Denial of Service"],
+            what: "A traffic spike is an <strong>abnormal surge of packets</strong> from one source in a short burst — a denial-of-service flood, bulk data exfiltration, or an aggressive scan.",
+            how: "SENTRY counts <strong>every packet per source IP</strong> inside a short window and flags any source that blows past the normal rate. Trusted sources in the allowlist are skipped so infrastructure traffic doesn't create noise.",
+            rule: c => `> ${c.spike.packets} packets from one source within ${c.spike.window}s`,
+            why: "These fired from the spike test (300 packets at once) and bursty scans. 200/5s is deliberately sensitive — the allowlist + per-host tuning is how you'd cut false positives in production."
+        },
+        total: {
+            title: "All threats",
+            what: "This isn't an attack type — it's <strong>every alert across all detectors</strong> combined. Selecting it clears any filter and shows the full timeline.",
+            how: "Recon (port scans), access (brute force), and volume (traffic spikes) map to the phases most network attacks move through. Each alert is scored by <strong>severity</strong> and tagged with its <strong>MITRE ATT&CK</strong> technique."
+        }
+    };
+
+    let currentFilter = null;
+    let latestAlerts  = [];
+    let latestStats   = { by_type: {}, by_severity: {} };
+    let liveConfig    = null;
+    const renderedIds = new Set();
+    const prevCount   = {};
+
+    const EMPTY_HTML = `<div class="log-empty">
+        <strong>No threats detected.</strong> Capture is active — run a scan to see alerts appear here.
+    </div>`;
+    const EMPTY_FILTERED = k => `<div class="log-empty">
+        <strong>No ${esc(EXPLAIN[k].title.toLowerCase())} alerts yet.</strong> They'll appear here as they're detected.
+    </div>`;
+
+    function buildRow(a, delay) {
+        const m = meta(a.alert_type);
+        const sev = a.severity || "low";
+        const mitre = a.mitre_id ? `<span class="mitre">${esc(a.mitre_id)}</span>` : "";
+        const row = document.createElement("div");
+        row.className = "log-row fresh";
+        row.dataset.kind = m.kind;
+        row.style.animationDelay = delay + "ms";
+        row.innerHTML =
+            `<span class="cell-time">${esc(a.timestamp)}</span>` +
+            `<span><span class="sev sev--${esc(sev)}">${SEV_SHORT[sev] || esc(sev)}</span></span>` +
+            `<span><span class="badge badge--${m.kind}">${esc(m.label)}</span></span>` +
+            `<span class="cell-source">${esc(a.source_ip)}</span>` +
+            `<span class="cell-detail">${esc(a.details || "")}${mitre}</span>`;
+        return row;
+    }
+
+    const kindMatches = a => !currentFilter || meta(a.alert_type).kind === currentFilter;
+    const setLogCount = n =>
+        document.getElementById("log-count").textContent = n + (n === 1 ? " event" : " events");
+
+    function renderLog() {
+        const body = document.getElementById("log-body");
+        const visible = latestAlerts.filter(kindMatches);
+        setLogCount(visible.length);
+        if (!visible.length) {
+            body.innerHTML = currentFilter ? EMPTY_FILTERED(currentFilter) : EMPTY_HTML;
+            renderedIds.clear();
+            return;
+        }
+        const ph = body.querySelector(".log-empty");
+        if (ph) ph.remove();
+        const wasEmpty = renderedIds.size === 0;
+        const fresh = visible.filter(a => !renderedIds.has(a.id)).sort((x, y) => x.id - y.id);
+        fresh.forEach((a, i) => {
+            const delay = wasEmpty ? Math.min(i * 40, 360) : 0;
+            body.insertBefore(buildRow(a, delay), body.firstChild);
+            renderedIds.add(a.id);
+        });
+        while (body.children.length > 100) body.removeChild(body.lastChild);
+    }
+
+    function setFilter(kind) {
+        currentFilter = kind;
+        document.querySelectorAll(".readout").forEach(c =>
+            c.classList.toggle("active", !!kind && c.dataset.kind === kind));
+        const chip = document.getElementById("log-filter");
+        if (kind) {
+            document.getElementById("log-filter-label").textContent = EXPLAIN[kind].title;
+            chip.classList.add("on");
+        } else {
+            chip.classList.remove("on");
+        }
+        document.getElementById("log-body").innerHTML = "";
+        renderedIds.clear();
+        renderLog();
+    }
+
+    function openDrawer(kind) {
+        const d = document.getElementById("drawer");
+        const e = EXPLAIN[kind];
+        d.dataset.kind = kind;
+        document.getElementById("drawer-icon").innerHTML = ICONS[kind];
+        document.getElementById("drawer-title").textContent = e.title;
+
+        const count = kind === "total"
+            ? latestAlerts.length
+            : latestAlerts.filter(a => meta(a.alert_type).kind === kind).length;
+        document.getElementById("drawer-count").textContent =
+            count + (count === 1 ? " alert" : " alerts");
+
+        document.getElementById("d-what").innerHTML = e.what;
+        document.getElementById("d-how").innerHTML  = e.how;
+        if (kind !== "total") {
+            document.getElementById("d-rule").textContent =
+                liveConfig ? e.rule(liveConfig) : "loading…";
+            document.getElementById("d-mid").textContent   = e.mitre[0];
+            document.getElementById("d-mname").textContent = e.mitre[1];
+            document.getElementById("d-why").innerHTML     = e.why;
+        }
+        d.classList.add("open");
+        d.setAttribute("aria-hidden", "false");
+        document.getElementById("drawer-backdrop").classList.add("open");
+    }
+    function closeDrawer() {
+        document.getElementById("drawer").classList.remove("open");
+        document.getElementById("drawer").setAttribute("aria-hidden", "true");
+        document.getElementById("drawer-backdrop").classList.remove("open");
+    }
+
+    document.querySelectorAll(".readout").forEach(card => {
+        card.setAttribute("role", "button");
+        card.tabIndex = 0;
+        card.addEventListener("click", () => {
+            const kind = card.dataset.kind;
+            if (kind === "total") { setFilter(null); openDrawer("total"); return; }
+            if (currentFilter === kind) { setFilter(null); closeDrawer(); }
+            else { setFilter(kind); openDrawer(kind); }
+        });
+        card.addEventListener("keydown", e => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); }
+        });
+    });
+    document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+    document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+    document.getElementById("log-filter").addEventListener("click", () => { setFilter(null); closeDrawer(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+    function updateStats(stats) {
+        latestStats = stats;
+        const t = stats.by_type || {};
+        const map = {
+            "count-portscan":   (t.PORT_SCAN || 0) + (t.SLOW_PORT_SCAN || 0),
+            "count-bruteforce": t.BRUTE_FORCE   || 0,
+            "count-spike":      t.TRAFFIC_SPIKE || 0
+        };
+        map["count-total"] = Object.values(t).reduce((a, b) => a + b, 0);
+        for (const [id, val] of Object.entries(map)) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            el.textContent = val;
+            if (prevCount[id] !== undefined && val > prevCount[id]) {
+                const card = el.closest(".readout");
+                card.classList.remove("bumped");
+                void card.offsetWidth;
+                card.classList.add("bumped");
+            }
+            prevCount[id] = val;
+        }
+    }
+
+    function setLive(ok) {
+        const cap = document.getElementById("capture");
+        document.getElementById("capture-state").textContent = ok ? "Capturing" : "Disconnected";
+        cap.classList.toggle("down", !ok);
+        if (ok) document.getElementById("capture-meta").textContent =
+            "last update " + new Date().toLocaleTimeString();
+    }
+
+    async function loadConfig() {
+        try { liveConfig = await fetch("/api/config").then(r => r.json()); } catch (e) {}
+    }
+
+    async function refresh() {
+        try {
+            const [alerts, stats] = await Promise.all([
+                fetch("/api/alerts").then(r => r.json()),
+                fetch("/api/stats").then(r => r.json())
+            ]);
+            latestAlerts = alerts;
+            updateStats(stats);
+            renderLog();
+            setLive(true);
+        } catch (e) {
+            setLive(false);
+        }
+    }
+
+    loadConfig();
+    refresh();
+    setInterval(refresh, 3000);
+</script>
+</body>
+</html>

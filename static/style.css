@@ -1,0 +1,604 @@
+/* ============================================================================
+   SENTRY / IDS — dashboard stylesheet
+   ----------------------------------------------------------------------------
+   Design thesis: this is a Security Operations Center (SOC) console, not a
+   generic admin panel. An analyst triages by THREAT CATEGORY, so category is
+   encoded in COLOR (hue = meaning, not decoration) and raw telemetry (IPs,
+   timestamps, counts) is set in a MONOSPACE face so it reads character by
+   character — 0 vs O, 1 vs l can't be misread in a security tool.
+
+   Every block below explains *why* it looks the way it does.
+   ========================================================================= */
+
+
+/* ---------------------------------------------------------------------------
+   1. DESIGN TOKENS
+   All color/space/type decisions live here as CSS variables so the whole
+   theme is tunable from one place. The palette is a deep blue-black base
+   (a "midnight terminal", not pure #000 which looks flat) plus FOUR distinct
+   threat hues so the four stat cards are told apart at a glance.
+--------------------------------------------------------------------------- */
+:root {
+    /* Base surfaces — each step slightly lighter = a sense of depth/elevation */
+    --bg:          #0a0e14;   /* page background: near-black with a blue undertone */
+    --bg-elev:     #111721;   /* cards and panels sit "above" the page */
+    --bg-elev-2:   #161d29;   /* table header + hover: one step brighter again */
+    --border:      #1f2836;   /* hairline dividers — cool slate, barely there */
+    --border-lit:  #2a3547;   /* brighter border for hover/focus */
+  
+    /* Text — three weights of importance, never pure white (too harsh on dark) */
+    --text:        #e4e9f0;   /* primary readable text */
+    --text-dim:    #8592a6;   /* labels, secondary info */
+    --text-faint:  #566072;   /* captions, timestamps at rest */
+  
+    /* Threat hues. Each detector gets a colour that *matches its character*:
+       recon is cold, a credential attack is hot, a volume surge is a warning.
+       Every hue ships with a translucent "fill" for badges + soft glows. */
+    --scan:        #38bdf8;   /* PORT SCAN  — cyan: cold, probing reconnaissance */
+    --scan-fill:   rgba(56, 189, 248, 0.12);
+    --brute:       #fb7185;   /* BRUTE FORCE — rose/red: aggressive, hostile */
+    --brute-fill:  rgba(251, 113, 133, 0.12);
+    --spike:       #fbbf24;   /* TRAFFIC SPIKE — amber: caution, a surge */
+    --spike-fill:  rgba(251, 191, 36, 0.12);
+    --total:       #a78bfa;   /* TOTAL — violet: the neutral aggregate readout */
+    --total-fill:  rgba(167, 139, 250, 0.12);
+  
+    /* System-health colour, used ONLY for the live-capture indicator.
+       Green = "up" is a convention too strong to fight, so it's ring-fenced
+       to that one component and never competes with the threat hues. */
+    --live:        #34d399;
+  
+    /* Type — display face for personality, mono face for all data.
+       Space Grotesk reads like an engineering instrument; JetBrains Mono is
+       literally built for reading code/data, which is exactly the job here. */
+    --font-display: "Space Grotesk", -apple-system, "Segoe UI", sans-serif;
+    --font-mono:    "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  
+    /* Rhythm — one radius + one shadow reused everywhere for consistency */
+    --radius: 14px;
+    --shadow: 0 1px 0 rgba(255,255,255,0.03) inset,
+              0 8px 24px rgba(0,0,0,0.35);
+  }
+  
+  
+  /* ---------------------------------------------------------------------------
+     2. RESET + PAGE
+     A minimal reset. The faint radial gradients in the background give the
+     flat dark page a subtle sense of atmosphere/light without any image.
+  --------------------------------------------------------------------------- */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    font-family: var(--font-display);
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(56,189,248,0.06), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(167,139,250,0.06), transparent 55%),
+      var(--bg);
+    min-height: 100vh;
+    padding: 32px clamp(16px, 4vw, 48px);   /* fluid side padding: comfy on any width */
+    -webkit-font-smoothing: antialiased;
+  }
+  
+  .wrap { max-width: 1180px; margin: 0 auto; }   /* keeps line lengths sane on big screens */
+  
+  
+  /* ---------------------------------------------------------------------------
+     3. TOP BAR
+     Wordmark on the left, live-capture status on the right. The status block is
+     the page's SIGNATURE element: animated "signal bars" that visibly listen to
+     the wire, so you can tell at a glance the sniffer is actually running.
+  --------------------------------------------------------------------------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  
+  .brand { display: flex; align-items: center; gap: 14px; }
+  
+  /* The hex "node" mark nods to network topology diagrams */
+  .brand-mark {
+    width: 40px; height: 40px;
+    display: grid; place-items: center;
+    color: var(--scan);
+    background: var(--scan-fill);
+    border: 1px solid var(--border-lit);
+    border-radius: 10px;
+  }
+  .brand-mark svg { width: 22px; height: 22px; }
+  
+  .brand h1 {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;      /* tight tracking = a compact, technical wordmark */
+    line-height: 1;
+  }
+  .brand h1 .slash { color: var(--text-faint); font-weight: 500; }  /* "/IDS" reads as a path */
+  .brand-tag {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+    letter-spacing: 0.01em;
+  }
+  
+  /* --- Live capture indicator (the signature) --- */
+  .capture {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 14px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 999px;         /* pill shape sets it apart from the square cards */
+  }
+  
+  /* Four bars of different heights that bob like an equalizer = "listening" */
+  .signal { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+  .signal span {
+    width: 3px;
+    background: var(--live);
+    border-radius: 2px;
+    animation: equalize 1.1s ease-in-out infinite;
+  }
+  .signal span:nth-child(1) { height: 40%; animation-delay: 0s;    }
+  .signal span:nth-child(2) { height: 90%; animation-delay: 0.15s; }
+  .signal span:nth-child(3) { height: 60%; animation-delay: 0.3s;  }
+  .signal span:nth-child(4) { height: 100%; animation-delay: 0.45s;}
+  
+  .capture-text { display: flex; flex-direction: column; line-height: 1.3; }
+  .capture-state {
+    font-size: 12.5px; font-weight: 600; color: var(--live);
+    letter-spacing: 0.03em; text-transform: uppercase;
+  }
+  .capture-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
+  
+  /* When polling fails the whole indicator flips to a "down" state in red */
+  .capture.down .signal span { background: var(--brute); animation: none; }
+  .capture.down .capture-state { color: var(--brute); }
+  
+  
+  /* ---------------------------------------------------------------------------
+     4. READOUT CARDS (the four counters)
+     Big-number cards are the right tool for at-a-glance counts — but instead of
+     four identical blue boxes, each card is keyed to its threat hue via
+     data-kind. A coloured LEFT RAIL + a soft top glow carry the category, the
+     figure is in the display face, and a faint icon names the vector. TOTAL is
+     the violet neutral so the aggregate never competes with a live threat.
+  --------------------------------------------------------------------------- */
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-top: 28px;
+  }
+  
+  .readout {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 22px 22px 22px 26px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .readout:hover { border-color: var(--border-lit); transform: translateY(-2px); }
+  
+  /* The left rail — this is the colour-coding that does the real work.
+     Its colour is set per card in the data-kind blocks below. */
+  .readout::before {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--rail, var(--text-faint));
+  }
+  
+  /* A soft glow bleeding down from the top in the card's hue = quiet atmosphere */
+  .readout::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(120px 60px at 20% 0%, var(--rail-fill, transparent), transparent 70%);
+    pointer-events: none;
+  }
+  
+  .readout-body { display: flex; flex-direction: column; gap: 2px; z-index: 1; }
+  .readout-value {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;   /* digits share a width so the number
+                                             doesn't jump around when it updates */
+  }
+  .readout-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;               /* wide tracking = a small, calm caption */
+  }
+  
+  /* Vector icon, pushed to the right and kept faint so it labels without shouting */
+  .readout-icon {
+    margin-left: auto;
+    color: var(--rail);
+    opacity: 0.5;
+    z-index: 1;
+  }
+  .readout-icon svg { width: 26px; height: 26px; }
+  
+  /* Per-category wiring: each kind just sets its rail colour + glow + figure hue */
+  .readout[data-kind="scan"]  { --rail: var(--scan);  --rail-fill: var(--scan-fill);  }
+  .readout[data-kind="brute"] { --rail: var(--brute); --rail-fill: var(--brute-fill); }
+  .readout[data-kind="spike"] { --rail: var(--spike); --rail-fill: var(--spike-fill); }
+  .readout[data-kind="total"] { --rail: var(--total); --rail-fill: var(--total-fill); }
+  
+  .readout[data-kind="scan"]  .readout-value { color: var(--scan);  }
+  .readout[data-kind="brute"] .readout-value { color: var(--brute); }
+  .readout[data-kind="spike"] .readout-value { color: var(--spike); }
+  .readout[data-kind="total"] .readout-value { color: var(--text); } /* aggregate = plain white */
+  
+  /* Brief flash when a counter increases, so a new detection is felt, not just shown */
+  .readout.bumped { animation: bump 0.5s ease; }
+  
+  
+  /* ---------------------------------------------------------------------------
+     5. THREAT LOG
+     The event feed. Built with CSS grid rows (not a <table>) so each row can
+     carry a coloured left border matching its badge — severity you can scan
+     down the left edge. Data columns use the mono face.
+  --------------------------------------------------------------------------- */
+  .log { margin-top: 32px; }
+  
+  .log-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .log-head h2 { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+  .log-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+  
+  .log-table {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;                 /* clips row corners to the panel radius */
+    box-shadow: var(--shadow);
+  }
+  
+  /* Shared grid for header + rows so columns line up perfectly */
+  .log-row {
+    display: grid;
+    grid-template-columns: 170px 84px 140px 138px 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 13px 20px;
+    border-left: 3px solid transparent;   /* the severity edge, coloured per kind */
+    border-bottom: 1px solid var(--border);
+  }
+  .log-row:last-child { border-bottom: none; }
+  
+  /* Column header row — brighter surface, uppercase micro-labels */
+  .log-row--head {
+    background: var(--bg-elev-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .log-row--head span { white-space: nowrap; }
+  
+  /* Data rows */
+  .log-body .log-row { transition: background 0.15s ease; }
+  .log-body .log-row:hover { background: var(--bg-elev-2); }
+  
+  /* Left edge + which columns get the mono face */
+  .log-body .log-row[data-kind="scan"]  { border-left-color: var(--scan);  }
+  .log-body .log-row[data-kind="brute"] { border-left-color: var(--brute); }
+  .log-body .log-row[data-kind="spike"] { border-left-color: var(--spike); }
+  .log-body .log-row[data-kind="neutral"] { border-left-color: var(--text-faint); }
+  
+  .cell-time   { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-dim); }
+  .cell-source { font-family: var(--font-mono); font-size: 13px;   color: var(--text); }
+  .cell-detail { font-size: 13px; color: var(--text-dim); }
+  
+  /* Badge = the category name in its own hue + translucent fill. Same colour
+     language as the card rails, so the eye links "amber card" to "amber badge". */
+  .badge {
+    display: inline-block;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .badge--scan  { color: var(--scan);  background: var(--scan-fill);  }
+  .badge--brute { color: var(--brute); background: var(--brute-fill); }
+  .badge--spike { color: var(--spike); background: var(--spike-fill); }
+  .badge--neutral { color: var(--text-dim); background: rgba(133,146,166,0.12); }
+  
+  /* New rows animate in — motion here is meaningful: it marks arrival */
+  .log-body .log-row.fresh { animation: rowIn 0.45s ease both; }
+  
+  /* Empty state: a direction, not a shrug. Tells the analyst what's being watched. */
+  .log-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 13.5px;
+  }
+  .log-empty strong { color: var(--text-dim); font-weight: 600; }
+  
+  
+  /* ---------------------------------------------------------------------------
+     6. MOTION
+     All keyframes in one place. Everything is disabled under
+     prefers-reduced-motion (accessibility floor).
+  --------------------------------------------------------------------------- */
+  @keyframes equalize {
+    0%, 100% { transform: scaleY(0.4); }
+    50%      { transform: scaleY(1);   }
+  }
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes bump {
+    0%   { transform: translateY(0) scale(1); }
+    30%  { transform: translateY(-2px) scale(1.015); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  
+  
+  /* ---------------------------------------------------------------------------
+     7. RESPONSIVE
+     Cards drop 4 -> 2 -> 1; the log collapses to a stacked card layout on phones
+     so nothing gets crushed into an unreadable strip.
+  --------------------------------------------------------------------------- */
+  @media (max-width: 860px) {
+    .readouts { grid-template-columns: repeat(2, 1fr); }
+  }
+  
+  @media (max-width: 560px) {
+    body { padding: 20px 14px; }
+    .readouts { grid-template-columns: 1fr; }
+  
+    /* Turn each log row into its own little card with labelled fields */
+    .log-row--head { display: none; }
+    .log-body .log-row {
+      grid-template-columns: 1fr;
+      gap: 6px;
+      padding: 14px 16px;
+    }
+    .cell-time { order: -1; font-size: 12px; }
+  }
+  
+  
+  /* ---------------------------------------------------------------------------
+     8. INTERACTION — clickable cards + slide-in explainer drawer
+     Each readout card is now a button: click it to filter the log to that
+     attack type AND open a panel explaining the threat. This turns the board
+     from a passive display into something an analyst actually drives.
+  --------------------------------------------------------------------------- */
+  
+  /* Cards read as interactive: pointer cursor, keyboard focus ring, and an
+     "active" state (a ring in the card's own hue) when it's the current filter. */
+  .readout { cursor: pointer; user-select: none; }
+  .readout:focus-visible {
+    outline: 2px solid var(--rail);
+    outline-offset: 2px;
+  }
+  .readout.active {
+    border-color: var(--rail);
+    box-shadow: 0 0 0 1px var(--rail) inset, 0 0 24px -6px var(--rail), var(--shadow);
+  }
+  
+  /* Filter chip in the log header — shows what's filtered + a way to clear it */
+  .log-filter {
+    display: none;                       /* shown by JS only when a filter is on */
+    align-items: center;
+    gap: 8px;
+    margin-left: 12px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    background: var(--bg-elev-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .log-filter.on { display: inline-flex; }
+  .log-filter:hover { border-color: var(--border-lit); color: var(--text); }
+  .log-filter .x { color: var(--text-faint); font-weight: 700; }
+  
+  /* --- Backdrop: dims the board and closes the drawer on click --- */
+  .drawer-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(4, 7, 12, 0.55);
+    backdrop-filter: blur(2px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 40;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  
+  /* --- The drawer itself: fixed to the right edge, slides in on open --- */
+  .drawer {
+    position: fixed; top: 0; right: 0;
+    height: 100vh;
+    width: min(430px, 92vw);
+    display: flex; flex-direction: column;
+    background: var(--bg-elev);
+    border-left: 1px solid var(--border);
+    box-shadow: -24px 0 60px rgba(0, 0, 0, 0.5);
+    transform: translateX(100%);         /* parked off-screen until opened */
+    transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.3, 1);
+    z-index: 50;
+    --accent: var(--text-faint);
+    --accent-fill: rgba(133,146,166,0.12);
+  }
+  .drawer.open { transform: translateX(0); }
+  
+  /* Accent inherits the threat hue, so the whole panel is colour-matched
+     to the card you clicked — the visual thread stays unbroken. */
+  .drawer[data-kind="scan"]  { --accent: var(--scan);  --accent-fill: var(--scan-fill);  }
+  .drawer[data-kind="brute"] { --accent: var(--brute); --accent-fill: var(--brute-fill); }
+  .drawer[data-kind="spike"] { --accent: var(--spike); --accent-fill: var(--spike-fill); }
+  .drawer[data-kind="total"] { --accent: var(--total); --accent-fill: var(--total-fill); }
+  
+  /* Thin accent bar across the very top of the panel */
+  .drawer::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0;
+    height: 3px; background: var(--accent);
+  }
+  
+  .drawer-head {
+    display: flex; align-items: center; gap: 14px;
+    padding: 26px 24px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-icon {
+    width: 42px; height: 42px; flex-shrink: 0;
+    display: grid; place-items: center;
+    border-radius: 11px;
+    color: var(--accent);
+    background: var(--accent-fill);
+  }
+  .drawer-icon svg { width: 22px; height: 22px; }
+  .drawer-heading { display: flex; flex-direction: column; gap: 3px; }
+  .drawer-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .drawer-count { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+  
+  .drawer-close {
+    margin-left: auto;
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-size: 15px; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .drawer-close:hover { color: var(--text); border-color: var(--border-lit); background: var(--bg-elev-2); }
+  
+  /* Scrollable content area */
+  .drawer-body { padding: 22px 24px 30px; overflow-y: auto; }
+  .drawer-body section { margin-bottom: 22px; }
+  .drawer-body section:last-child { margin-bottom: 0; }
+  .drawer-body h4 {
+    font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.09em;
+    color: var(--text-faint);
+    margin-bottom: 8px;
+  }
+  .drawer-body p { font-size: 13.5px; line-height: 1.6; color: var(--text-dim); }
+  .drawer-body p strong { color: var(--text); font-weight: 600; }
+  
+  /* The trigger rule gets a monospace "code" treatment with an accent edge —
+     it's the literal condition from config.py, so it reads as a rule, not prose. */
+  .drawer-rule {
+    padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+  }
+  .drawer-rule .rule-label {
+    display: block;
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-faint); margin-bottom: 6px;
+  }
+  .drawer-rule code {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--accent);
+    line-height: 1.5;
+  }
+  
+  /* Hide the rule/why blocks when the drawer is in "total" (aggregate) mode */
+  .drawer[data-kind="total"] .only-threat { display: none; }
+  
+  
+  /* ---------------------------------------------------------------------------
+     9. SEVERITY + MITRE
+     Severity is ORTHOGONAL to category: an analyst triages by "how bad" first,
+     then "what kind". So severity gets its own colour scale (slate -> red),
+     deliberately different from the category hues, shown as a labelled pill.
+     The MITRE technique id ties each alert to a recognised attack framework.
+  --------------------------------------------------------------------------- */
+  :root {
+    --sev-low:      #64748b;   /* slate  — barely over threshold */
+    --sev-low-fill: rgba(100,116,139,0.14);
+    --sev-med:      #eab308;   /* yellow — a few multiples over */
+    --sev-med-fill: rgba(234,179,8,0.14);
+    --sev-high:     #f97316;   /* orange — well over */
+    --sev-high-fill: rgba(249,115,22,0.14);
+    --sev-crit:     #ef4444;   /* red    — far over, act now */
+    --sev-crit-fill: rgba(239,68,68,0.15);
+  }
+  
+  /* Severity pill in the log — short uppercase label so it reads at a glance */
+  .sev {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .sev--low      { color: var(--sev-low);  background: var(--sev-low-fill);  }
+  .sev--medium   { color: var(--sev-med);  background: var(--sev-med-fill);  }
+  .sev--high     { color: var(--sev-high); background: var(--sev-high-fill); }
+  .sev--critical { color: var(--sev-crit); background: var(--sev-crit-fill); }
+  
+  /* MITRE technique tag — faint mono, trails the detail text */
+  .mitre {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-left: 8px;
+    white-space: nowrap;
+  }
+  
+  /* In the drawer, the MITRE technique gets its own labelled block */
+  .drawer-mitre {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .drawer-mitre .mid {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--accent);
+    padding: 2px 8px;
+    background: var(--accent-fill);
+    border-radius: 6px;
+  }
+  .drawer-mitre .mname { font-size: 12.5px; color: var(--text-dim); }
+  
+  /* Keep the severity column tidy on phones (it stays visible, unlike headers) */
+  @media (max-width: 560px) {
+    .log-body .log-row .sev { justify-self: start; }
+  }
